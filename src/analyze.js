@@ -89,8 +89,41 @@ async function silhouetteShape(url) {
   return { between: ['round', 'natural'] };
 }
 
-// 라운드가 아닌 모양은 라운드보다 이만큼 높아야 고른다 (CLIP의 모양 구분이 약해서, 애매하면 가장 흔한 라운드로)
-const NON_ROUND_MARGIN = 1.25;
+// 꽃 색 수 묻기: 뒤쪽(섞인 색) 확률이 MIXED_MIN 이상이면 2가지 이상
+const COLOUR_PROMPTS = ['a bouquet of flowers all in one single color', 'a bouquet mixing flowers of two different colors'];
+const MIXED_MIN = 0.5;
+const MIXED_MAYBE = 0.4;
+
+/* 사진 가운데(가로 70% · 세로 80%)에서 채도가 있는 픽셀을 색 계열로 센다 → 계열별 비율(0~1).
+   노랑(카라 꽃술·장미의 따뜻한 톤)과 초록(줄기)은 흔해서 세지 않는다. 흰색·회색·검정도 바탕과 구분이 안 돼 빼고 센다.
+   잰 값: 사람이 든 카라+스위트피 보라 9~13% · 핑크 장미 분홍 19~23% · 흰 카라만 0% */
+async function colourFamilies(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const S = 160, k = S / Math.max(img.naturalWidth, img.naturalHeight);
+  const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(Math.round(w * 0.15), Math.round(h * 0.1), Math.max(1, Math.round(w * 0.7)), Math.max(1, Math.round(h * 0.8))).data;
+  let n = 0, pink = 0, purple = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    n++;
+    const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255;
+    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+    if (mx < 0.25 || (mx - mn) / mx < 0.18) continue;
+    let hue = mx === r ? ((gr - b) / (mx - mn)) % 6 : mx === gr ? (b - r) / (mx - mn) + 2 : (r - gr) / (mx - mn) + 4;
+    hue = (hue * 60 + 360) % 360;
+    if (hue >= 320 || hue < 20) pink++;
+    else if (hue >= 200) purple++;
+  }
+  return { pink: pink / n, purple: purple / n };
+}
+// 실루엣 없이 CLIP만으로 크레센트·캐스케이드를 고르려면 2등보다 이만큼 높아야 한다
+const SPECIAL_MARGIN = 1.5;
 
 async function analyzeInBrowser(file) {
   const classify = await loadClassifier();
@@ -108,15 +141,31 @@ async function analyzeInBrowser(file) {
         shapeScore[id] = (shapeScore[id] || 0) + o.score / views.length;
       }
     }
+    // 꽃 색이 2가지 이상인지 (CLIP에게 '한 가지 색 부케 vs 두 가지 색을 섞은 부케'를 묻는다).
+    // 잰 값(2026-11-30): 카라+스위트피 0.57~0.62 · 코랄 카라+호접란 0.65 · 핑크 장미만 0.27~0.37
+    let mixed = 0;
+    for (const v of views) {
+      const out = await classify(v, COLOUR_PROMPTS, { hypothesis_template: '{}' });
+      mixed += out.find((o) => o.label === COLOUR_PROMPTS[1]).score / views.length;
+    }
+    // 애매한 구간(0.4~0.5)은 사진 가운데에 또렷한 색 꽃(분홍·보라)이 있는지 픽셀로 한 번 더 본다
+    const strong = mixed >= MIXED_MIN ? null : await colourFamilies(url).catch(() => null);
+    const multiColour = mixed >= MIXED_MIN || (mixed >= MIXED_MAYBE && !!strong && (strong.pink >= 0.05 || strong.purple >= 0.05));
+
     // 실루엣이 확실하면 그걸 쓰고, 애매하면 그 후보 안에서만 CLIP 점수로 고른다
     const sil = await silhouetteShape(url).catch(() => null);
     let shape;
     if (sil?.shape) shape = sil.shape;
     else {
-      const pool = Object.entries(shapeScore).filter(([id]) => !sil?.between || sil.between.includes(id));
-      const [best, bestScore] = pool.sort((a, b) => b[1] - a[1])[0];
-      shape = best !== 'round' && bestScore < (shapeScore.round || 0) * NON_ROUND_MARGIN ? 'round' : best;
+      // 바탕이 복잡해 실루엣을 못 쓰면 CLIP 점수가 거의 비슷하게 나온다 (예: 사람이 든 카라 부케 → 캐스케이드 .31 · 내추럴 .26 · 크레센트 .25).
+      // 그래서 크레센트·캐스케이드는 2등보다 확실히(1.5배) 높을 때만 고르고, 아니면 흔한 라운드·내추럴 중에서 고른다
+      const ranked = Object.entries(shapeScore).sort((a, b) => b[1] - a[1]);
+      const special = !sil?.between && ['crescent', 'cascade'].includes(ranked[0][0]) && ranked[0][1] >= ranked[1][1] * SPECIAL_MARGIN;
+      if (special) shape = ranked[0][0];
+      else shape = multiColour ? 'natural' : 'round'; // 라운드·내추럴 사이는 꽃 색 수로 가른다
     }
+    // 내추럴은 꽃 색이 2가지 이상일 때만. 한 가지 색이면 라운드로
+    if (shape === 'natural' && !multiColour) shape = 'round';
 
     const avail = flowersData.mainFlowers.filter((f) => f.available && FLOWER_PROMPTS[f.id]);
     const flowerOut = await classify(url, avail.map((f) => `a bouquet of ${FLOWER_PROMPTS[f.id]}`), { hypothesis_template: '{}' });
@@ -124,7 +173,7 @@ async function analyzeInBrowser(file) {
     const top = flowerOut[0];
     // 1위와 같은 색이면서 점수가 1위의 절반 이상인 꽃까지 함께 고른다
     const main = ranked.filter((f, i) => i === 0 || (f.colour === ranked[0].colour && flowerOut[i].score >= top.score * 0.5));
-    console.info('reference analysis', { shape, silhouette: sil, shapeScore, flowers: flowerOut.slice(0, 4) });
+    console.info('reference analysis', { shape, silhouette: sil, mixed: +mixed.toFixed(2), strong, multiColour, shapeScore, flowers: flowerOut.slice(0, 4) });
     return { shape, main: main.map((f) => f.id), sub: [] };
   } finally {
     URL.revokeObjectURL(url);
