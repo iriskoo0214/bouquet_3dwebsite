@@ -791,6 +791,9 @@ function renderLighting(s) {
 function renderChoices(s) {
   const box = $('#choice-bar');
   box.innerHTML = '';
+  // 처음 들어왔을 때(아무것도 고르거나 적용하지 않음)는 태그를 비워 둔다
+  box.hidden = !ver().applied && isDefault(s);
+  if (box.hidden) return;
   const items = [
     { label: byId(shapes, s.shape).label, section: 'shape', clear: () => commit({ shape: DEFAULT_STATE.shape }) },
     { label: sizes[s.size].label, section: 'size', clear: () => commit({ size: DEFAULT_STATE.size }) },
@@ -1495,6 +1498,8 @@ async function autofillFromReference(r, file) {
       label: '되돌리기',
       run: () => { ver().index = before; ver().applied = beforeApplied; render(); },
     });
+    // 모바일: 값이 다 채워진 걸 잠깐 보여 준 뒤 패널을 닫아 3D 부케가 보이게 한다
+    if (matchMedia('(max-width: 859px)').matches) setTimeout(() => togglePanel(false), 600);
   } catch {
     r.status = 'done';
     renderRefs();
