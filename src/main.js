@@ -56,7 +56,7 @@ const versions = [{ name: '시안 1', history: [structuredClone(DEFAULT_STATE)],
 let current = 0;
 let refs = []; // { id, url, status: 'uploading' | 'analyzing' | 'done' | 'error' }
 // 처음 열 때 참고 사진 한 장을 미리 넣어 둔다 (자동 채우기는 하지 않는다)
-const PRESET_REFS = ['/assets/references/natural-white-cosmos.jpg'];
+const PRESET_REFS = ['/assets/references/round-pink-rose.jpg'];
 refs = PRESET_REFS.map((p) => ({ id: p, url: withBase(p), status: 'done' }));
 let lastCleared = null;
 
