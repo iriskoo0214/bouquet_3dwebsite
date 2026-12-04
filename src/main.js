@@ -1403,6 +1403,9 @@ function togglePanel(force) {
 matchMedia('(min-width: 860px)').addEventListener('change', (e) => { if (e.matches) togglePanel(false); });
 matchMedia('(min-width: 1440px)').addEventListener('change', (e) => { if (e.matches) toggleMenu(false); });
 
+// 모바일은 참고 이미지부터 넣도록 패널을 연 채로 시작한다
+if (matchMedia('(max-width: 859px)').matches) togglePanel(true);
+
 function clearAll() {
   $('#clear-modal').hidden = true;
   lastCleared = { state: structuredClone(state()), applied: structuredClone(ver().applied), refs: [...refs] };
