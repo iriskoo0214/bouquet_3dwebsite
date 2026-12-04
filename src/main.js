@@ -10,10 +10,10 @@ const MAX_FLOWERS = 3;
 const MAX_REFS = 5;
 const MAX_REF_MB = 20;
 
-// 처음 화면은 회전 영상 속 부케와 같게: 내추럴 · 카라 화이트 + 스위트피
+// 처음 화면은 라운드가 골라진 채로 시작한다 (꽃은 카라 화이트 + 스위트피)
 // 크기는 영상이 원래 크기로 보이는 미디엄
 const DEFAULT_STATE = {
-  shape: 'natural',
+  shape: 'round',
   size: 'medium',
   mainColour: 'white',
   main: ['calla-white'],
