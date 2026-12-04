@@ -55,6 +55,9 @@ const byId = (list, id) => list.find((x) => x.id === id);
 const versions = [{ name: '시안 1', history: [structuredClone(DEFAULT_STATE)], index: 0, applied: null, thumb: '' }];
 let current = 0;
 let refs = []; // { id, url, status: 'uploading' | 'analyzing' | 'done' | 'error' }
+// 처음 열 때 참고 사진 한 장을 미리 넣어 둔다 (자동 채우기는 하지 않는다)
+const PRESET_REFS = ['/assets/references/natural-white-cosmos.jpg'];
+refs = PRESET_REFS.map((p) => ({ id: p, url: withBase(p), status: 'done' }));
 let lastCleared = null;
 
 const ver = () => versions[current];

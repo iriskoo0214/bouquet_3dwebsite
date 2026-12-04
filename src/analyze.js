@@ -124,6 +124,9 @@ async function colourFamilies(url) {
 }
 // 실루엣 없이 CLIP만으로 크레센트·캐스케이드를 고르려면 2등보다 이만큼 높아야 한다
 const SPECIAL_MARGIN = 1.5;
+// 한 가지 색 부케라도 CLIP이 내추럴을 1등으로, 라운드보다 이만큼 높게 보면 내추럴로 둔다
+// (예: 흰 코스모스·카네이션 들꽃 부케 → 내추럴 .46 · 라운드 .30, 2026-12-04)
+const NATURAL_MARGIN = 1.4;
 
 async function analyzeInBrowser(file) {
   const classify = await loadClassifier();
@@ -154,6 +157,8 @@ async function analyzeInBrowser(file) {
 
     // 실루엣이 확실하면 그걸 쓰고, 애매하면 그 후보 안에서만 CLIP 점수로 고른다
     const sil = await silhouetteShape(url).catch(() => null);
+    const clipTop = Object.entries(shapeScore).sort((a, b) => b[1] - a[1])[0][0];
+    const clipNatural = clipTop === 'natural' && shapeScore.natural >= (shapeScore.round || 0) * NATURAL_MARGIN;
     let shape;
     if (sil?.shape) shape = sil.shape;
     else {
@@ -162,10 +167,11 @@ async function analyzeInBrowser(file) {
       const ranked = Object.entries(shapeScore).sort((a, b) => b[1] - a[1]);
       const special = !sil?.between && ['crescent', 'cascade'].includes(ranked[0][0]) && ranked[0][1] >= ranked[1][1] * SPECIAL_MARGIN;
       if (special) shape = ranked[0][0];
+      else if (clipNatural) shape = 'natural';
       else shape = multiColour ? 'natural' : 'round'; // 라운드·내추럴 사이는 꽃 색 수로 가른다
     }
     // 내추럴은 꽃 색이 2가지 이상일 때만. 한 가지 색이면 라운드로
-    if (shape === 'natural' && !multiColour) shape = 'round';
+    if (shape === 'natural' && !multiColour && !clipNatural) shape = 'round';
 
     const avail = flowersData.mainFlowers.filter((f) => f.available && FLOWER_PROMPTS[f.id]);
     const flowerOut = await classify(url, avail.map((f) => `a bouquet of ${FLOWER_PROMPTS[f.id]}`), { hypothesis_template: '{}' });
