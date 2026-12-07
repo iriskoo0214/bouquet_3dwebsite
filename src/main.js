@@ -51,8 +51,8 @@ const byId = (list, id) => list.find((x) => x.id === id);
 /* ───────── 상태 · 시안 버전 · 되돌리기 ───────── */
 // 각 시안은 자기만의 되돌리기 기록을 가진다.
 // history = 패널에서 고르는 중인 값(draft), applied = APPLY CHANGES로 3D에 반영된 값
-// 처음에는 3D에 아무것도 없다(applied = null): 레퍼런스 사진을 올리거나 APPLY CHANGES를 눌러야 부케가 보인다
-const versions = [{ name: '시안 1', history: [structuredClone(DEFAULT_STATE)], index: 0, applied: null, thumb: '' }];
+// 처음부터 라운드 부케가 3D에 떠 있다 (미리 넣어 둔 라운드 참고 사진과 맞춘다)
+const versions = [{ name: '시안 1', history: [structuredClone(DEFAULT_STATE)], index: 0, applied: structuredClone(DEFAULT_STATE), thumb: '' }];
 let current = 0;
 let refs = []; // { id, url, status: 'uploading' | 'analyzing' | 'done' | 'error' }
 // 처음 열 때 참고 사진 한 장을 미리 넣어 둔다 (자동 채우기는 하지 않는다)
