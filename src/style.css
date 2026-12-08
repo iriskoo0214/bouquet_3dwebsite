@@ -320,6 +320,7 @@ model-viewer { position: absolute; left: 0; right: 0; top: 0; bottom: 170px; wid
 /* 색 · 꽃 */
 .flower-group { display: flex; flex-direction: column; gap: 16px; }
 .flower-group + .flower-group { margin-top: 6px; }
+.flower-group[hidden] { display: none; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field-label { display: flex; align-items: flex-end; justify-content: space-between; }
 .field-value { font-size: 11px; line-height: 1.5; color: var(--color-text-secondary); }        /* Caption/Regular */

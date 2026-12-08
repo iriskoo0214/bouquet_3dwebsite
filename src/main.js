@@ -75,9 +75,13 @@ function commit(patch) {
 // 적용 대기 중인 변경: 모양 · 크기 · 메인(색+꽃) · 서브(색+꽃). 조명은 보기용이라 바로 반영한다
 const PENDING_GROUPS = [['shape'], ['size'], ['mainColour', 'main'], ['subColour', 'sub']];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// 라운드는 한 가지 꽃으로만 만들어서 서브 꽃을 쓰지 않는다 (값은 남겨 두고, 다른 모양으로 바꾸면 다시 쓴다)
+const usesSub = (s) => s.shape !== 'round';
+const subOf = (s) => (usesSub(s) ? s.sub : []);
 function pendingCount() {
   const s = state(), a = ver().applied || DEFAULT_STATE;
-  return PENDING_GROUPS.filter((keys) => keys.some((k) => !same(s[k], a[k]))).length;
+  const groups = usesSub(s) ? PENDING_GROUPS : PENDING_GROUPS.filter((g) => !g.includes('sub'));
+  return groups.filter((keys) => keys.some((k) => !same(s[k], a[k]))).length;
 }
 
 function undo() { if (ver().index > 0) { ver().index--; render(); } }
@@ -94,7 +98,7 @@ function estimate(s) {
     pricing.base +
     pricing.filler[s.size] +
     avgPrice(s.main, mainFlowers) * pricing.mainStems[s.size] +
-    avgPrice(s.sub, subFlowers) * pricing.subStems[s.size] +
+    avgPrice(subOf(s), subFlowers) * pricing.subStems[s.size] +
     (pricing.shapeExtra[s.shape] || 0);
   return Math.round(total / 1000) * 1000;
 }
@@ -767,8 +771,8 @@ function paintFill(m) {
 
 function flowerSummary(s) {
   const first = byId(mainFlowers, s.main[0]);
-  const rest = s.main.length - 1 + s.sub.length;
-  const chips = [byId(mainColours, s.mainColour), byId(subColours, s.subColour)]
+  const rest = s.main.length - 1 + subOf(s).length;
+  const chips = [byId(mainColours, s.mainColour), usesSub(s) && byId(subColours, s.subColour)].filter(Boolean)
     .map((c) => `<span class="chip"><i style="background:${c.swatch}"></i></span>`).join('');
   return `<span class="summary-chips">${chips}</span><span>${first ? first.name : '꽃 없음'}${rest > 0 ? ` + ${rest}` : ''}</span>`;
 }
@@ -802,8 +806,8 @@ function renderChoices(s) {
     { label: sizes[s.size].label, section: 'size', clear: () => commit({ size: DEFAULT_STATE.size }) },
     { label: byId(mainColours, s.mainColour).label, section: 'flowers', clear: () => commit({ mainColour: DEFAULT_STATE.mainColour, main: [...DEFAULT_STATE.main] }) },
     ...s.main.map((id) => ({ label: byId(mainFlowers, id).name, section: 'flowers', clear: () => removeFlower('main', id) })),
-    { label: byId(subColours, s.subColour).label, section: 'flowers', clear: () => commit({ subColour: DEFAULT_STATE.subColour, sub: [...DEFAULT_STATE.sub] }) },
-    ...s.sub.map((id) => ({ label: byId(subFlowers, id).name, section: 'flowers', clear: () => removeFlower('sub', id) })),
+    ...(usesSub(s) ? [{ label: byId(subColours, s.subColour).label, section: 'flowers', clear: () => commit({ subColour: DEFAULT_STATE.subColour, sub: [...DEFAULT_STATE.sub] }) }] : []),
+    ...subOf(s).map((id) => ({ label: byId(subFlowers, id).name, section: 'flowers', clear: () => removeFlower('sub', id) })),
     { label: byId(LIGHTING, s.lighting).label, section: 'lighting', clear: () => commit({ lighting: DEFAULT_STATE.lighting }) },
   ];
   items.forEach((it) => {
@@ -902,6 +906,7 @@ function render() {
   renderSwatches('#sub-colours', subColours, s.subColour, 'subColour', 'sub', subFlowers);
   renderFlowers('#main-flowers', mainFlowers, s.mainColour, s.main, 'main');
   renderFlowers('#sub-flowers', subFlowers, s.subColour, s.sub, 'sub');
+  $('#sub-group').hidden = !usesSub(s);
 
   $('#main-colour-label').textContent = byId(mainColours, s.mainColour).label;
   $('#sub-colour-label').textContent = byId(subColours, s.subColour).label;
@@ -1439,7 +1444,7 @@ async function downloadImage() {
   g.drawImage(img, 0, 0);
   g.fillStyle = '#16100e';
   g.font = '600 28px Pretendard, sans-serif';
-  const names = [...s.main.map((id) => byId(mainFlowers, id).name), ...s.sub.map((id) => byId(subFlowers, id).name)];
+  const names = [...s.main.map((id) => byId(mainFlowers, id).name), ...subOf(s).map((id) => byId(subFlowers, id).name)];
   g.fillText(`${byId(shapes, s.shape).label} · ${sizes[s.size].label} · ${names.join(', ')}`, 40, img.height + 56);
   g.font = '400 24px Pretendard, sans-serif';
   g.fillStyle = '#8a7f78';
